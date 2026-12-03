@@ -44,14 +44,14 @@ pub struct Schedule {
 }
 
 impl Config {
-    pub const PATH: &str = "aminal.toml";
+    const PATH: &str = "aminal.toml";
 
     pub fn template() -> String {
         confique::toml::template::<Self>(Default::default())
     }
 
-    pub fn load(path: impl AsRef<Path>) -> Result<Self> {
-        let path = path::absolute(path.as_ref()).wrap_err("failed to resolve config path")?;
+    pub fn load() -> Result<Self> {
+        let path = path::absolute(Self::PATH).wrap_err("failed to resolve config path")?;
         let shown = path.display();
 
         if !path.exists() {
