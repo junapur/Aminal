@@ -56,23 +56,22 @@ impl Config {
 
         if !path.exists() {
             fs::write(&path, Self::template())
-                .wrap_err_with(|| format!("failed to create template at {shown}"))?;
+                .wrap_err_with(|| format!("failed to write config template at {shown}"))?;
 
             bail!(
-                "no config file found, a template was created at {shown}. \
-                 fill in the required values and restart"
+                "no config file was found, so a template was created at {shown}; \
+                 fill in the required values, then restart"
             );
         }
 
-        let file = confique::File::new(&path)?
-            .required()
-            .load()
-            .wrap_err_with(|| format!("failed to read {shown}"))?;
+        let file = confique::File::new(&path)
+            .and_then(|f| f.required().load())
+            .wrap_err_with(|| format!("failed to load config at {shown}"))?;
 
         Self::builder()
             .layer(file)
             .load()
-            .wrap_err_with(|| format!("invalid config in {shown}"))
+            .wrap_err_with(|| format!("invalid config at {shown}"))
     }
 }
 
