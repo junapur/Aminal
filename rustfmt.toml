@@ -3,7 +3,7 @@ unstable_features = true
 # Imports
 reorder_imports = true
 imports_layout = "Vertical"
-imports_granularity = "Module"
+imports_granularity = "Crate"
 group_imports = "StdExternalCrate"
 
 # Comments & docs
