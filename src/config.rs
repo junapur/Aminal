@@ -1,7 +1,6 @@
 #![allow(dead_code)]
 
 use std::fs;
-use std::path::{self, Path};
 
 use color_eyre::Result;
 use color_eyre::eyre::{WrapErr, bail};
