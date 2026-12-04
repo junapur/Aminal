@@ -1,17 +1,17 @@
 #![allow(dead_code)]
 
-use std::{fs, path};
+use std::fmt::Write as _;
 
 use color_eyre::Result;
-use color_eyre::eyre::{WrapErr, bail};
+use color_eyre::eyre::WrapErr;
 use confique::Config as _;
+use confique::meta::{Expr, FieldKind, LeafKind, Meta};
 use jiff::Span;
 use jiff::civil::Time;
 use jiff::tz::TimeZone;
 use url::Url;
 
 #[derive(Debug, confique::Config)]
-#[config(layer_attr(serde(deny_unknown_fields)))]
 pub struct Config {
     #[config(nested)]
     pub discord: Discord,
@@ -20,57 +20,90 @@ pub struct Config {
 }
 
 #[derive(Debug, confique::Config)]
-#[config(layer_attr(serde(deny_unknown_fields)))]
 pub struct Discord {
-    /// Discord webhook URL, e.g. "https://discord.com/api/webhooks/ID/TOKEN".
+    /// Your Discord webhook URL, e.g. "https://discord.com/api/webhooks/ID/TOKEN".
+    #[config(env = "AMINAL_WEBHOOK")]
     pub webhook: Url,
-    /// Message before the embed, e.g. "<@&ROLE_ID>" or "Animal of the Day".
+    /// Some message content to add before the embed, e.g. "<@&ROLE_ID>".
+    #[config(env = "AMINAL_CONTENT")]
     pub content: Option<String>,
 }
 
 #[derive(Debug, confique::Config)]
-#[config(layer_attr(serde(deny_unknown_fields)))]
 pub struct Schedule {
-    /// Time of day to post, in `timezone`, e.g. "09:00" or "17:30".
-    #[config(default = "12:00")]
+    /// The time of day to post, in `AMINAL_TIMEZONE`, e.g. "09:00" or "17:30".
+    #[config(env = "AMINAL_TIME", default = "12:00")]
     pub time: Time,
     /// How often to post, e.g. "1 day", "12 hours", or "1 week".
-    #[config(default = "1 day")]
+    #[config(env = "AMINAL_EVERY", default = "1 day")]
     pub every: Span,
-    /// Time zone for `time`, e.g. "America/New_York" or "Europe/London".
-    #[config(default = "UTC", deserialize_with = jiff::fmt::serde::tz::required::deserialize)]
+    /// The time zone for `AMINAL_TIME`, e.g. "America/New_York" or "UTC".
+    #[config(env = "AMINAL_TIMEZONE", default = "UTC", deserialize_with = jiff::fmt::serde::tz::required::deserialize)]
     pub timezone: TimeZone,
 }
 
 impl Config {
-    const PATH: &str = "aminal.toml";
-
-    pub fn template() -> String {
-        confique::toml::template::<Self>(Default::default())
+    pub fn load() -> Result<Self> {
+        Self::builder()
+            .env()
+            .load()
+            .wrap_err("failed to load config from environment variables")
     }
 
-    pub fn load() -> Result<Self> {
-        let path = path::absolute(Self::PATH).wrap_err("failed to resolve config path")?;
-        let shown = path.display();
+    pub fn template() -> String {
+        let mut out = String::new();
+        write_env_template(&Self::META, &mut out).unwrap();
+        out
+    }
+}
 
-        if !path.exists() {
-            fs::write(&path, Self::template())
-                .wrap_err_with(|| format!("failed to write config template at {shown}"))?;
-
-            bail!(
-                "no config file was found, so a template was created at {shown}; \
-                 fill in the required values, then restart"
-            );
+fn write_env_template(meta: &Meta, out: &mut String) -> std::fmt::Result {
+    for field in meta.fields {
+        match field.kind {
+            FieldKind::Nested { meta } => {
+                writeln!(out, "# --- {} ---\n", field.name)?;
+                write_env_template(meta, out)?;
+            },
+            FieldKind::Leaf { env: None, .. } => {},
+            FieldKind::Leaf {
+                env: Some(env),
+                kind,
+            } => {
+                for line in field.doc {
+                    writeln!(out, "# {}", line.trim())?;
+                }
+                match kind {
+                    LeafKind::Required {
+                        default: Some(expr),
+                    } => {
+                        let value = format_expr(&expr);
+                        writeln!(out, "# Default: {value}")?;
+                        writeln!(out, "# {env}={value}")?;
+                    },
+                    LeafKind::Required { default: None } => {
+                        writeln!(out, "# Required!")?;
+                        writeln!(out, "{env}=")?;
+                    },
+                    LeafKind::Optional => {
+                        writeln!(out, "# Optional.")?;
+                        writeln!(out, "# {env}=")?;
+                    },
+                }
+                writeln!(out)?;
+            },
         }
+    }
+    Ok(())
+}
 
-        let file = confique::File::new(&path)
-            .and_then(|f| f.required().load())
-            .wrap_err_with(|| format!("failed to load config at {shown}"))?;
-
-        Self::builder()
-            .layer(file)
-            .load()
-            .wrap_err_with(|| format!("invalid config at {shown}"))
+fn format_expr(expr: &Expr) -> String {
+    match expr {
+        Expr::Str(s) if s.contains(char::is_whitespace) => format!("\"{s}\""),
+        Expr::Str(s) => s.to_string(),
+        Expr::Integer(i) => i.to_string(),
+        Expr::Float(f) => f.to_string(),
+        Expr::Bool(b) => b.to_string(),
+        _ => String::new(),
     }
 }
 
