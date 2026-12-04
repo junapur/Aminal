@@ -1,9 +1,9 @@
 #![allow(dead_code)]
 
-use std::fmt::Write as _;
+use std::fmt::{self, Write as _};
 
-use color_eyre::Result;
 use color_eyre::eyre::WrapErr;
+use color_eyre::{Result, Section, SectionExt};
 use confique::Config as _;
 use confique::meta::{Expr, FieldKind, LeafKind, Meta};
 use jiff::Span;
@@ -48,6 +48,7 @@ impl Config {
             .env()
             .load()
             .wrap_err("failed to load config from environment variables")
+            .with_section(|| Self::template().header("Expected environment variables:"))
     }
 
     pub fn template() -> String {
@@ -57,7 +58,7 @@ impl Config {
     }
 }
 
-fn write_env_template(meta: &Meta, out: &mut String) -> std::fmt::Result {
+fn write_env_template(meta: &Meta, out: &mut String) -> fmt::Result {
     for field in meta.fields {
         match field.kind {
             FieldKind::Nested { meta } => {
