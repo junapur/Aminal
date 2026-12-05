@@ -12,4 +12,7 @@ color-eyre = "0.6.5"
 confique = { version = "0.5.0", features = ["toml"] }
 jiff = { version = "1.1.0", features = ["serde", "tz-system"] }
 serde = { version = "1.0.229", features = ["derive"] }
+tracing = "0.1.44"
+tracing-error = "0.2.1"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 url = { version = "2.5.9", features = ["serde"] }
